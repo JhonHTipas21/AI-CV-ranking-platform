@@ -1,0 +1,99 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <title>Panel de Reclutador</title>
+  <link rel="stylesheet" href="/static/css/styles.css" />
+</head>
+<body>
+  <main class="container">
+    <h1>Plataforma de Vacantes</h1>
+
+    <section class="card">
+      <h2>Crear vacante</h2>
+      <form id="vacancy-form">
+        <label>Título</label>
+        <input type="text" name="titulo" required />
+        <label>Stack requerido (coma separada)</label>
+        <input type="text" name="stackRequerido" placeholder="python,javascript" />
+        <label>Experiencia mínima (años)</label>
+        <input type="number" name="experienciaMinima" min="0" />
+        <button type="submit">Guardar vacante</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Evaluar CV</h2>
+      <label>ID Vacante</label>
+      <input type="number" id="vacante-id" min="1" />
+      <label>Texto del CV</label>
+      <textarea id="cv-texto" rows="6"></textarea>
+      <button id="btn-evaluar">Evaluar CV</button>
+      <div id="resultado"></div>
+    </section>
+
+    <section class="card">
+      <h2>Vacantes Creadas</h2>
+      <ul id="lista-vacantes"></ul>
+    </section>
+  </main>
+  <script>
+    const API_BASE = '/api';
+
+    async function loadVacancies() {
+      const res = await fetch(API_BASE + '/vacantes');
+      const data = await res.json();
+      const list = document.getElementById('lista-vacantes');
+      list.innerHTML = '';
+      data.forEach(v => {
+        const li = document.createElement('li');
+        li.textContent = `#${v.id} - ${v.titulo} [Stack: ${v.stackRequerido.join(', ')}]`;
+        list.appendChild(li);
+      });
+    }
+
+    document.getElementById('vacancy-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const form = e.target;
+      const payload = {
+        titulo: form.titulo.value,
+        stackRequerido: form.stackRequerido.value.split(',').map(s => s.trim()).filter(Boolean),
+        experienciaMinima: Number(form.experienciaMinima.value || 0)
+      };
+      await fetch(API_BASE + '/vacantes', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      form.reset();
+      loadVacancies();
+    });
+
+    document.getElementById('btn-evaluar').addEventListener('click', async () => {
+      const id = document.getElementById('vacante-id').value;
+      const cvTexto = document.getElementById('cv-texto').value;
+      if (!id || !cvTexto) return;
+
+      const res = await fetch(`${API_BASE}/vacantes/${id}/parse-cv`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ cvTexto })
+      });
+      const data = await res.json();
+      const div = document.getElementById('resultado');
+      if (data.error) {
+        div.textContent = data.error;
+        return;
+      }
+      div.innerHTML = `
+        <p><strong>Match:</strong> ${data.matchScore}%</p>
+        <p><strong>Stack detectado:</strong> ${data.cvAnalizado.stack.join(', ')}</p>
+        <p><strong>Experiencia total:</strong> ${data.cvAnalizado.experienciaTotal} años</p>
+        <p><strong>Seniority:</strong> ${data.cvAnalizado.seniority}</p>
+      `;
+    });
+
+    loadVacancies();
+  </script>
+</body>
+</html>
